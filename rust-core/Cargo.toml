@@ -1,0 +1,27 @@
+[package]
+name = "hen-calo-core"
+version = "0.1.0"
+edition = "2021"
+description = "Lightweight Rust core engine for HenCalo Android health, nutrition, AI food analysis, and running tracker"
+
+[lib]
+name = "hen_calo_core"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi_bindgen.rs"
+
+[dependencies]
+uniffi = { version = "0.28", features = ["cli"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

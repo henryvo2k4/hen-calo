@@ -1,0 +1,19 @@
+# Root gitignore
+.DS_Store
+*.swp
+*.swo
+.idea/
+.vscode/
+
+# Rust build cache
+/rust-core/target/
+**/*.rs.bk
+
+# Android build & local machine artifacts
+/android-app/.gradle/
+/android-app/local.properties
+/android-app/**/build/
+/android-app/captures/
+/android-app/.cxx/
+/android-app/*.iml
+/android-app/.kotlin/

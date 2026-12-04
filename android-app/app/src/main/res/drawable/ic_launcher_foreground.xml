@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Soft outer ring representing Calories progress -->
+    <path
+        android:pathData="M54,24 A30,30 0 1,1 53.99,24 Z"
+        android:strokeColor="#CBD5E1"
+        android:strokeWidth="6"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M54,24 A30,30 0 1,1 26,64"
+        android:strokeColor="#10B981"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <!-- Stylized vitality leaf / flame core -->
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M54,38 C62,45 64,54 60,62 C57,67 51,69 47,65 C43,61 44,53 50,47 C51,44 53,41 54,38 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M53,50 C56,53 57,57 55,60 C53,62 50,61 50,58 C50,55 51,52 53,50 Z" />
+</vector>
