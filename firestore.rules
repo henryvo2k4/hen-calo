@@ -1,0 +1,406 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model (HenCalo Cloud Sync + Family Sync)
+// ===============================================================
+//
+// 1. User-scoped private data: /users/{userId}/...
+//    - /users/{userId}/profile/main
+//    - /users/{userId}/meals/{mealId}
+//    - /users/{userId}/weights/{logId}
+//    - /users/{userId}/activities/{logId}
+//    - /users/{userId}/ai_memory/main
+//    - /users/{userId}/food_memories/{foodKey}
+//    - /users/{userId}/family_link/main
+//
+// 2. Family group shared data: /families/{familyId}/...
+//    - /families/{familyId} (familyId == 6-char invite code)
+//      - familyId, name, createdByUid, memberUids (list, 1..12), createdAtMs, updatedAtMs
+//    - /families/{familyId}/members/{memberUid}
+//      - uid, name, email, weightKg, role ('OWNER' | 'MEMBER'), joinedAtMs, updatedAtMs
+//    - /families/{familyId}/shared_events/{eventId}
+//      - eventId, familyId, eventType ('MEAL' | 'ACTIVITY'), senderUid, senderName,
+//        targetUids (list), dateKey, createdAtMs, meal/activity payload, optional photoRemoteUrl / photoThumbBase64
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function validStr(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+             request.resource.data[field].size() >= minLen &&
+             request.resource.data[field].size() <= maxLen;
+    }
+
+    function validOptionalStr(field, maxLen) {
+      return !(field in request.resource.data) ||
+             request.resource.data[field] == null ||
+             (request.resource.data[field] is string && request.resource.data[field].size() <= maxLen);
+    }
+
+    function validRange(field, minVal, maxVal) {
+      return request.resource.data[field] is number &&
+             request.resource.data[field] >= minVal &&
+             request.resource.data[field] <= maxVal;
+    }
+
+    function validOptionalRange(field, minVal, maxVal) {
+      return !(field in request.resource.data) ||
+             request.resource.data[field] == null ||
+             validRange(field, minVal, maxVal);
+    }
+
+    function validDateKey(field) {
+      return request.resource.data[field] is string &&
+             request.resource.data[field].matches("^\\d{4}-\\d{2}-\\d{2}$");
+    }
+
+    function uidMatches(userId) {
+      return request.resource.data.uid is string && request.resource.data.uid == userId;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isFamilyMember(familyId) {
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/families/$(familyId)) &&
+             request.auth.uid in get(/databases/$(database)/documents/families/$(familyId)).data.memberUids;
+    }
+
+    function isValidProfile(userId) {
+      return hasOnlyAllowedFields([
+               'uid', 'name', 'age', 'gender', 'heightCm', 'weightKg', 'targetWeightKg',
+               'bodyFatPercent', 'activityLevel', 'goal', 'bmr', 'tdee', 'targetCalories',
+               'proteinGrams', 'carbsGrams', 'fatGrams', 'fiberGrams', 'waterMl',
+               'expectedWeeklyChangeKg', 'bmi', 'bmiCategory', 'updatedAtMs'
+             ]) &&
+             hasRequiredFields([
+               'uid', 'name', 'age', 'gender', 'heightCm', 'weightKg', 'targetWeightKg',
+               'activityLevel', 'goal', 'bmr', 'tdee', 'targetCalories',
+               'proteinGrams', 'carbsGrams', 'fatGrams', 'fiberGrams', 'waterMl',
+               'expectedWeeklyChangeKg', 'bmi', 'bmiCategory', 'updatedAtMs'
+             ]) &&
+             uidMatches(userId) &&
+             validStr('name', 1, 60) &&
+             validRange('age', 10, 120) &&
+             request.resource.data.gender in ['MALE', 'FEMALE'] &&
+             validRange('heightCm', 80, 260) &&
+             validRange('weightKg', 20, 350) &&
+             validRange('targetWeightKg', 20, 350) &&
+             validOptionalRange('bodyFatPercent', 3, 70) &&
+             validStr('activityLevel', 1, 30) &&
+             validStr('goal', 1, 30) &&
+             validRange('bmr', 1, 10000) &&
+             validRange('tdee', 1, 15000) &&
+             validRange('targetCalories', 800, 10000) &&
+             validRange('proteinGrams', 0, 1000) &&
+             validRange('carbsGrams', 0, 2000) &&
+             validRange('fatGrams', 0, 1000) &&
+             validRange('fiberGrams', 0, 500) &&
+             validRange('waterMl', 0, 10000) &&
+             validRange('expectedWeeklyChangeKg', -3, 3) &&
+             validRange('bmi', 1, 150) &&
+             validStr('bmiCategory', 1, 40) &&
+             validRange('updatedAtMs', 1, 9999999999999);
+    }
+
+    function isValidMeal(userId) {
+      return hasOnlyAllowedFields([
+               'uid', 'dateKey', 'mealSlot', 'title', 'totalCalories',
+               'proteinG', 'carbsG', 'fatG', 'fiberG', 'source', 'coachNote',
+               'photoRemoteUrl', 'sharedByName', 'createdAtMs'
+             ]) &&
+             hasRequiredFields([
+               'uid', 'dateKey', 'mealSlot', 'title', 'totalCalories',
+               'proteinG', 'carbsG', 'fatG', 'fiberG', 'source', 'createdAtMs'
+             ]) &&
+             uidMatches(userId) &&
+             validDateKey('dateKey') &&
+             request.resource.data.mealSlot in ['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK'] &&
+             validStr('title', 1, 150) &&
+             validRange('totalCalories', 0, 15000) &&
+             validRange('proteinG', 0, 2000) &&
+             validRange('carbsG', 0, 2000) &&
+             validRange('fatG', 0, 2000) &&
+             validRange('fiberG', 0, 1000) &&
+             request.resource.data.source in ['AI_SCAN', 'CATALOG', 'MANUAL'] &&
+             validOptionalStr('coachNote', 600) &&
+             validOptionalStr('photoRemoteUrl', 1500) &&
+             validOptionalStr('sharedByName', 80) &&
+             validRange('createdAtMs', 1, 9999999999999);
+    }
+
+    function isValidWeight(userId) {
+      return hasOnlyAllowedFields(['uid', 'dateKey', 'weightKg', 'createdAtMs']) &&
+             hasRequiredFields(['uid', 'dateKey', 'weightKg', 'createdAtMs']) &&
+             uidMatches(userId) &&
+             validDateKey('dateKey') &&
+             validRange('weightKg', 20, 350) &&
+             validRange('createdAtMs', 1, 9999999999999);
+    }
+
+    function isValidActivity(userId) {
+      return hasOnlyAllowedFields([
+               'uid', 'dateKey', 'activityType', 'title', 'durationMinutes',
+               'caloriesBurned', 'distanceKm', 'sharedByName', 'createdAtMs'
+             ]) &&
+             hasRequiredFields([
+               'uid', 'dateKey', 'activityType', 'title', 'durationMinutes',
+               'caloriesBurned', 'createdAtMs'
+             ]) &&
+             uidMatches(userId) &&
+             validDateKey('dateKey') &&
+             validStr('activityType', 1, 40) &&
+             validStr('title', 1, 150) &&
+             validRange('durationMinutes', 1, 1440) &&
+             validRange('caloriesBurned', 0, 15000) &&
+             validOptionalRange('distanceKm', 0, 500) &&
+             validOptionalStr('sharedByName', 80) &&
+             validRange('createdAtMs', 1, 9999999999999);
+    }
+
+    function isValidAiMemory(userId) {
+      return hasOnlyAllowedFields([
+               'uid', 'dietaryNotes', 'learnedSummary', 'scanBiasRatio',
+               'scanFeedbackCount', 'updatedAtMs'
+             ]) &&
+             hasRequiredFields([
+               'uid', 'dietaryNotes', 'learnedSummary', 'scanBiasRatio',
+               'scanFeedbackCount', 'updatedAtMs'
+             ]) &&
+             uidMatches(userId) &&
+             validStr('dietaryNotes', 0, 600) &&
+             validStr('learnedSummary', 0, 1200) &&
+             validRange('scanBiasRatio', 0.3, 3.0) &&
+             validRange('scanFeedbackCount', 0, 1000000) &&
+             validRange('updatedAtMs', 1, 9999999999999);
+    }
+
+    function isValidFoodMemory(userId) {
+      return hasOnlyAllowedFields([
+               'uid', 'normalizedName', 'displayName', 'preferredGrams',
+               'preferredCalories', 'preferredProteinG', 'preferredCarbsG',
+               'preferredFatG', 'avgMultiplier', 'frequencyCount', 'lastEatenMs'
+             ]) &&
+             hasRequiredFields([
+               'uid', 'normalizedName', 'displayName', 'preferredGrams',
+               'preferredCalories', 'preferredProteinG', 'preferredCarbsG',
+               'preferredFatG', 'avgMultiplier', 'frequencyCount', 'lastEatenMs'
+             ]) &&
+             uidMatches(userId) &&
+             validStr('normalizedName', 1, 120) &&
+             validStr('displayName', 1, 120) &&
+             validRange('preferredGrams', 1, 10000) &&
+             validRange('preferredCalories', 0, 15000) &&
+             validRange('preferredProteinG', 0, 2000) &&
+             validRange('preferredCarbsG', 0, 2000) &&
+             validRange('preferredFatG', 0, 2000) &&
+             validRange('avgMultiplier', 0.3, 3.0) &&
+             validRange('frequencyCount', 1, 1000000) &&
+             validRange('lastEatenMs', 1, 9999999999999);
+    }
+
+    function isValidFamilyLink(userId) {
+      return hasOnlyAllowedFields(['uid', 'familyId', 'updatedAtMs']) &&
+             hasRequiredFields(['uid', 'familyId', 'updatedAtMs']) &&
+             uidMatches(userId) &&
+             validStr('familyId', 4, 16) &&
+             validRange('updatedAtMs', 1, 9999999999999);
+    }
+
+    function isValidFamilyDoc(familyId) {
+      return hasOnlyAllowedFields([
+               'familyId', 'name', 'createdByUid', 'memberUids', 'createdAtMs', 'updatedAtMs'
+             ]) &&
+             hasRequiredFields([
+               'familyId', 'name', 'createdByUid', 'memberUids', 'createdAtMs', 'updatedAtMs'
+             ]) &&
+             request.resource.data.familyId == familyId &&
+             validStr('name', 1, 60) &&
+             validStr('createdByUid', 1, 128) &&
+             request.resource.data.memberUids is list &&
+             request.resource.data.memberUids.size() >= 1 &&
+             request.resource.data.memberUids.size() <= 12 &&
+             validRange('createdAtMs', 1, 9999999999999) &&
+             validRange('updatedAtMs', 1, 9999999999999);
+    }
+
+    function isValidFamilyMember(memberUid) {
+      return hasOnlyAllowedFields([
+               'uid', 'name', 'email', 'weightKg', 'role', 'joinedAtMs', 'updatedAtMs'
+             ]) &&
+             hasRequiredFields([
+               'uid', 'name', 'weightKg', 'role', 'joinedAtMs', 'updatedAtMs'
+             ]) &&
+             uidMatches(memberUid) &&
+             validStr('name', 1, 60) &&
+             validOptionalStr('email', 120) &&
+             validRange('weightKg', 20, 350) &&
+             request.resource.data.role in ['OWNER', 'MEMBER'] &&
+             validRange('joinedAtMs', 1, 9999999999999) &&
+             validRange('updatedAtMs', 1, 9999999999999);
+    }
+
+    function isValidSharedEvent(familyId, eventId) {
+      return hasOnlyAllowedFields([
+               'eventId', 'familyId', 'eventType', 'senderUid', 'senderName',
+               'targetUids', 'dateKey', 'createdAtMs',
+               'mealSlot', 'title', 'totalCalories', 'proteinG', 'carbsG', 'fatG', 'fiberG',
+               'source', 'coachNote', 'photoRemoteUrl', 'photoThumbBase64', 'items',
+               'activityType', 'durationMinutes', 'caloriesBurned', 'distanceKm'
+             ]) &&
+             hasRequiredFields([
+               'eventId', 'familyId', 'eventType', 'senderUid', 'senderName',
+               'targetUids', 'dateKey', 'createdAtMs', 'title'
+             ]) &&
+             request.resource.data.eventId == eventId &&
+             request.resource.data.familyId == familyId &&
+             request.resource.data.eventType in ['MEAL', 'ACTIVITY'] &&
+             request.resource.data.senderUid == request.auth.uid &&
+             validStr('senderName', 1, 60) &&
+             request.resource.data.targetUids is list &&
+             request.resource.data.targetUids.size() >= 1 &&
+             request.resource.data.targetUids.size() <= 12 &&
+             validDateKey('dateKey') &&
+             validStr('title', 1, 150) &&
+             validRange('createdAtMs', 1, 9999999999999) &&
+             validOptionalStr('mealSlot', 20) &&
+             validOptionalRange('totalCalories', 0, 15000) &&
+             validOptionalRange('proteinG', 0, 2000) &&
+             validOptionalRange('carbsG', 0, 2000) &&
+             validOptionalRange('fatG', 0, 2000) &&
+             validOptionalRange('fiberG', 0, 1000) &&
+             validOptionalStr('source', 20) &&
+             validOptionalStr('coachNote', 600) &&
+             validOptionalStr('photoRemoteUrl', 1500) &&
+             validOptionalStr('photoThumbBase64', 140000) &&
+             (!('items' in request.resource.data) || request.resource.data.items == null ||
+               (request.resource.data.items is list && request.resource.data.items.size() <= 30)) &&
+             validOptionalStr('activityType', 40) &&
+             validOptionalRange('durationMinutes', 1, 1440) &&
+             validOptionalRange('caloriesBurned', 0, 15000) &&
+             validOptionalRange('distanceKm', 0, 500);
+    }
+
+    match /users/{userId} {
+      allow read, write: if false;
+
+      match /profile/{docId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && docId == 'main' && isValidProfile(userId);
+        allow update: if isOwner(userId) && docId == 'main' && isValidProfile(userId) && areImmutableFieldsUnchanged(['uid']);
+        allow delete: if isOwner(userId) && docId == 'main';
+      }
+
+      match /meals/{mealId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidMeal(userId);
+        allow update: if isOwner(userId) && isValidMeal(userId) && areImmutableFieldsUnchanged(['uid', 'createdAtMs']);
+        allow delete: if isOwner(userId);
+      }
+
+      match /weights/{logId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidWeight(userId);
+        allow update: if isOwner(userId) && isValidWeight(userId) && areImmutableFieldsUnchanged(['uid', 'createdAtMs']);
+        allow delete: if isOwner(userId);
+      }
+
+      match /activities/{logId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidActivity(userId);
+        allow update: if isOwner(userId) && isValidActivity(userId) && areImmutableFieldsUnchanged(['uid', 'createdAtMs']);
+        allow delete: if isOwner(userId);
+      }
+
+      match /ai_memory/{docId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && docId == 'main' && isValidAiMemory(userId);
+        allow update: if isOwner(userId) && docId == 'main' && isValidAiMemory(userId) && areImmutableFieldsUnchanged(['uid']);
+        allow delete: if isOwner(userId) && docId == 'main';
+      }
+
+      match /food_memories/{foodKey} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidFoodMemory(userId);
+        allow update: if isOwner(userId) && isValidFoodMemory(userId) && areImmutableFieldsUnchanged(['uid']);
+        allow delete: if isOwner(userId);
+      }
+
+      match /family_link/{docId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && docId == 'main' && isValidFamilyLink(userId);
+        allow update: if isOwner(userId) && docId == 'main' && isValidFamilyLink(userId) && areImmutableFieldsUnchanged(['uid']);
+        allow delete: if isOwner(userId) && docId == 'main';
+      }
+    }
+
+    match /families/{familyId} {
+      // Knowing the exact invite code allows direct get() to join; listing all families is forbidden.
+      allow get: if isAuthenticated();
+      allow list: if false;
+
+      allow create: if isAuthenticated() &&
+                       isValidFamilyDoc(familyId) &&
+                       request.resource.data.createdByUid == request.auth.uid &&
+                       request.resource.data.memberUids == [request.auth.uid];
+
+      allow update: if isAuthenticated() &&
+                       isValidFamilyDoc(familyId) &&
+                       areImmutableFieldsUnchanged(['familyId', 'createdByUid', 'createdAtMs']) &&
+                       (
+                         // Existing member updating name or leaving
+                         (request.auth.uid in resource.data.memberUids) ||
+                         // Joining with invite code: can only add self to memberUids
+                         (
+                           !(request.auth.uid in resource.data.memberUids) &&
+                           areImmutableFieldsUnchanged(['name']) &&
+                           request.resource.data.memberUids.hasAll(resource.data.memberUids) &&
+                           request.resource.data.memberUids.size() == resource.data.memberUids.size() + 1 &&
+                           request.auth.uid in request.resource.data.memberUids
+                         )
+                       );
+
+      allow delete: if isAuthenticated() &&
+                       request.auth.uid in resource.data.memberUids &&
+                       resource.data.memberUids.size() <= 1;
+
+      match /members/{memberUid} {
+        allow read: if isFamilyMember(familyId);
+        allow create: if isOwner(memberUid) && isFamilyMember(familyId) && isValidFamilyMember(memberUid);
+        allow update: if isOwner(memberUid) && isFamilyMember(familyId) && isValidFamilyMember(memberUid) && areImmutableFieldsUnchanged(['uid', 'joinedAtMs']);
+        allow delete: if isOwner(memberUid) && isFamilyMember(familyId);
+      }
+
+      match /shared_events/{eventId} {
+        allow read: if isFamilyMember(familyId);
+        allow create: if isFamilyMember(familyId) && isValidSharedEvent(familyId, eventId);
+        allow update: if false;
+        allow delete: if isFamilyMember(familyId) && resource.data.senderUid == request.auth.uid;
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

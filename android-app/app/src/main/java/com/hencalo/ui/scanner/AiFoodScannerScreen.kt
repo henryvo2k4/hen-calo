@@ -66,8 +66,10 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.hencalo.core.ConfidenceLevel
 import com.hencalo.data.local.MealSlot
+import com.hencalo.data.remote.FamilyMember
 import com.hencalo.ui.EditableScannedItem
 import com.hencalo.ui.ScannerUiState
+import com.hencalo.ui.family.FamilyMemberSyncPicker
 import com.hencalo.ui.theme.NeuButton
 import com.hencalo.ui.theme.NeuCard
 import com.hencalo.ui.theme.NeuChip
@@ -81,10 +83,13 @@ import java.util.concurrent.Executors
 fun AiFoodScannerScreen(
     scannerState: ScannerUiState,
     hasApiKey: Boolean,
+    familyOtherMembers: List<FamilyMember>,
     onAnalyzePhoto: (ByteArray) -> Unit,
     onUpdateMultiplier: (Int, Double) -> Unit,
     onRemoveItem: (Int) -> Unit,
     onSelectMealSlot: (MealSlot) -> Unit,
+    onToggleFamilyMember: (String) -> Unit,
+    onToggleAllFamilyMembers: () -> Unit,
     onSaveMeal: () -> Unit,
     onReset: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -158,9 +163,12 @@ fun AiFoodScannerScreen(
             is ScannerUiState.Review -> {
                 ReviewModeContent(
                     state = scannerState,
+                    familyOtherMembers = familyOtherMembers,
                     onUpdateMultiplier = onUpdateMultiplier,
                     onRemoveItem = onRemoveItem,
                     onSelectMealSlot = onSelectMealSlot,
+                    onToggleFamilyMember = onToggleFamilyMember,
+                    onToggleAllFamilyMembers = onToggleAllFamilyMembers,
                     onSaveMeal = onSaveMeal,
                     onRetake = onReset,
                 )
@@ -201,7 +209,7 @@ private fun CaptureModeContent(
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("AI Food Scanner", style = MaterialTheme.typography.headlineSmall)
             Text(
-                "Chụp hình bữa ăn — Rust nén siêu nhẹ và Gemini 2.5 Flash nhận diện từng món & Calories.",
+                "Chụp hình bữa ăn — Rust nén siêu nhẹ và Gemini Vision AI nhận diện từng món & Calories.",
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -222,7 +230,7 @@ private fun CaptureModeContent(
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        text = "Chưa nhập Gemini API Key — bấm vào đây để thiết lập trong Settings.",
+                        text = "Bản build chưa có Gemini API Key nội bộ — kiểm tra trong Settings.",
                         style = MaterialTheme.typography.bodySmall.copy(
                             color = NeuColors.Warning,
                             fontWeight = FontWeight.SemiBold,
@@ -391,7 +399,7 @@ private fun AnalyzingModeContent(previewBytes: ByteArray) {
                 CircularProgressIndicator(color = NeuColors.Emerald, strokeWidth = 3.dp)
                 Text("AI đang phân tích bữa ăn...", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Rust Core đã nén tối ưu ảnh -> Gemini 2.5 Flash đang nhận diện từng món & ước lượng Macro.",
+                    "Rust Core đã nén tối ưu ảnh -> Gemini Vision AI đang nhận diện từng món & ước lượng Macro.",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -461,9 +469,12 @@ private fun ErrorModeContent(
 @Composable
 private fun ReviewModeContent(
     state: ScannerUiState.Review,
+    familyOtherMembers: List<FamilyMember>,
     onUpdateMultiplier: (Int, Double) -> Unit,
     onRemoveItem: (Int) -> Unit,
     onSelectMealSlot: (MealSlot) -> Unit,
+    onToggleFamilyMember: (String) -> Unit,
+    onToggleAllFamilyMembers: () -> Unit,
     onSaveMeal: () -> Unit,
     onRetake: () -> Unit,
 ) {
@@ -588,6 +599,20 @@ private fun ReviewModeContent(
             }
         }
 
+        // Family Shared Meal Picker (auto-hidden if solo user)
+        if (familyOtherMembers.isNotEmpty()) {
+            item {
+                FamilyMemberSyncPicker(
+                    otherMembers = familyOtherMembers,
+                    selectedUids = state.selectedFamilyUids,
+                    title = "Ăn cùng gia đình (Đồng bộ ảnh & Macro)",
+                    subtitle = "Thành viên được chọn sẽ tự nhận bữa ăn này và hình ảnh trên máy họ mà không cần chụp lại.",
+                    onToggleMember = onToggleFamilyMember,
+                    onToggleAll = onToggleAllFamilyMembers,
+                )
+            }
+        }
+
         // Save / Retake buttons
         item {
             Row(
@@ -601,7 +626,11 @@ private fun ReviewModeContent(
                     modifier = Modifier.weight(0.85f),
                 )
                 NeuButton(
-                    text = "Lưu bữa ăn",
+                    text = if (state.selectedFamilyUids.isNotEmpty()) {
+                        "Lưu & Sync (${state.selectedFamilyUids.size + 1})"
+                    } else {
+                        "Lưu bữa ăn"
+                    },
                     icon = Icons.Rounded.Check,
                     accent = true,
                     enabled = state.items.isNotEmpty(),

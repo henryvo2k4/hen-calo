@@ -56,6 +56,9 @@ data class MealEntryEntity(
     val fiberG: Double,
     val source: String, // AI_SCAN | CATALOG | MANUAL
     val coachNote: String? = null,
+    val photoPath: String? = null,
+    val photoRemoteUrl: String? = null,
+    val sharedByName: String? = null,
     val createdAtMs: Long = System.currentTimeMillis(),
 )
 
@@ -127,5 +130,84 @@ data class ActivityLogEntity(
     val durationMinutes: Int,
     val caloriesBurned: Int,
     val distanceKm: Double? = null,
+    val sharedByName: String? = null,
     val createdAtMs: Long = System.currentTimeMillis(),
 )
+
+@Entity(tableName = "ai_food_memory")
+data class FoodMemoryEntity(
+    @PrimaryKey val normalizedName: String,
+    val displayName: String,
+    val preferredGrams: Int,
+    val preferredCalories: Int,
+    val preferredProteinG: Double,
+    val preferredCarbsG: Double,
+    val preferredFatG: Double,
+    val avgMultiplier: Double = 1.0,
+    val frequencyCount: Int = 1,
+    val lastEatenMs: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "ai_user_memory")
+data class AiUserMemoryEntity(
+    @PrimaryKey val id: Int = 1,
+    val dietaryNotes: String = "",
+    val learnedSummary: String = "",
+    val scanBiasRatio: Double = 1.0,
+    val scanFeedbackCount: Int = 0,
+    val updatedAtMs: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "step_logs")
+data class StepLogEntity(
+    @PrimaryKey val dateKey: String, // YYYY-MM-DD
+    val steps: Int,
+    val caloriesBurned: Int,
+    val lastHardwareCounter: Long,
+    val updatedAtMs: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+    tableName = "run_sessions",
+    indices = [Index(value = ["dateKey"])],
+)
+data class RunSessionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val dateKey: String,
+    val distanceKm: Double,
+    val movingDurationSec: Int,
+    val avgPaceSecPerKm: Int,
+    val avgSpeedKmh: Double,
+    val elevationGainM: Double,
+    val caloriesBurned: Int,
+    val routeJson: String = "[]",
+    val splitsJson: String = "[]",
+    val createdAtMs: Long = System.currentTimeMillis(),
+)
+
+data class DailyCaloriesRow(
+    val dateKey: String,
+    val totalCalories: Int,
+    val totalProtein: Double,
+    val totalCarbs: Double,
+    val totalFat: Double,
+)
+
+data class DailyBurnedRow(
+    val dateKey: String,
+    val totalBurned: Int,
+)
+
+data class DailyWaterRow(
+    val dateKey: String,
+    val totalWaterMl: Int,
+)
+
+@Entity(tableName = "applied_family_events")
+data class AppliedFamilyEventEntity(
+    @PrimaryKey val eventId: String,
+    val appliedAtMs: Long = System.currentTimeMillis(),
+)
+
+
+

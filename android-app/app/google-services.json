@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "701304242457",
+    "project_id": "hen-calo-20261204",
+    "storage_bucket": "hen-calo-20261204.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:701304242457:android:939fdd0b37edb7f7134588",
+        "android_client_info": {
+          "package_name": "com.hencalo"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDEfTcJyo0VTDZZjvyEzpQU4nF-iLrvDLU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:701304242457:android:200e950b9d68d588134588",
+        "android_client_info": {
+          "package_name": "com.hencalo.debug"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDEfTcJyo0VTDZZjvyEzpQU4nF-iLrvDLU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

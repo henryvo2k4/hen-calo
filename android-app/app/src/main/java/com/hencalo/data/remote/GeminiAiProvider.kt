@@ -86,15 +86,38 @@ class GeminiAiProvider(
         executeGeminiRequest(model, apiKey, payload)
     }
 
+    override suspend fun generateStructuredJson(
+        prompt: String,
+        apiKey: String,
+        model: String,
+    ): Result<String> = withContext(Dispatchers.IO) {
+        if (apiKey.isBlank()) {
+            return@withContext Result.failure(
+                IllegalStateException("Chưa có Gemini API Key. Hãy vào Settings để thiết lập.")
+            )
+        }
+        val payload = GeminiRequest(
+            contents = listOf(
+                GeminiContent(parts = listOf(GeminiPart(text = prompt)))
+            ),
+            generationConfig = GeminiGenerationConfig(
+                temperature = 0.35,
+                responseMimeType = "application/json",
+            ),
+        )
+        executeGeminiRequest(model, apiKey, payload)
+    }
+
     private fun executeGeminiRequest(
         model: String,
         apiKey: String,
         payload: GeminiRequest,
     ): Result<String> {
-        val url = "$baseUrl/$model:generateContent?key=$apiKey"
+        val url = "$baseUrl/$model:generateContent"
         val bodyStr = json.encodeToString(payload)
         val request = Request.Builder()
             .url(url)
+            .addHeader("x-goog-api-key", apiKey)
             .post(bodyStr.toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
 
@@ -104,7 +127,7 @@ class GeminiAiProvider(
                 if (!response.isSuccessful) {
                     val friendlyError = when (response.code) {
                         400, 401, 403 -> "Gemini API Key không hợp lệ hoặc chưa được cấp quyền (HTTP ${response.code}). Hãy kiểm tra lại trong Settings."
-                        404 -> "Model '$model' không khả dụng (HTTP 404). Thử chọn 'gemini-2.5-flash' trong Settings."
+                        404 -> "Model '$model' không khả dụng (HTTP 404). Thử chọn 'gemini-3.5-flash' hoặc 'gemini-3.5-flash-lite' trong Settings."
                         429 -> "Đã vượt hạn mức request miễn phí của Gemini (HTTP 429). Vui lòng đợi 30 giây rồi thử lại."
                         else -> "Lỗi từ Gemini API (HTTP ${response.code}): ${rawBody.take(180)}"
                     }

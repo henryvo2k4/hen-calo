@@ -2,10 +2,10 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
     id("com.google.devtools.ksp")
+    id("com.google.gms.google-services")
 }
 
 val localProps = Properties().apply {
@@ -19,7 +19,7 @@ val defaultGeminiKey = (localProps.getProperty("GEMINI_API_KEY") ?: System.geten
 
 android {
     namespace = "com.hencalo"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.hencalo"
@@ -50,10 +50,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
     }
 
     buildFeatures {
@@ -90,7 +86,7 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     // Local Offline-First Storage (Room + DataStore)
-    val roomVersion = "2.6.1"
+    val roomVersion = "2.8.5"
     implementation("androidx.room:room-runtime:$roomVersion")
     implementation("androidx.room:room-ktx:$roomVersion")
     ksp("androidx.room:room-compiler:$roomVersion")
@@ -103,13 +99,27 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$cameraXVersion")
     implementation("androidx.camera:camera-view:$cameraXVersion")
 
-    // Networking & JSON (Gemini 2.5 Flash API)
+    // GPS Running Tracker & Free OpenStreetMap (Phase 3)
+    implementation("com.google.android.gms:play-services-location:21.4.0")
+    implementation("org.osmdroid:osmdroid-android:6.1.20")
+
+    // Health Connect (2-way sync with Samsung Health, Google Fit, wearables)
+    implementation("androidx.health.connect:connect-client:1.1.0")
+
+    // Networking & JSON (Gemini API)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     // UniFFI Kotlin runtime (JNA AAR for Android)
     implementation("net.java.dev.jna:jna:5.15.0@aar")
+
+    // Firebase (Auth + Cloud Firestore + Storage + Analytics)
+    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-firestore")
+    implementation("com.google.firebase:firebase-storage")
+    implementation("com.google.firebase:firebase-analytics")
 
     // Unit Testing
     testImplementation("junit:junit:4.13.2")

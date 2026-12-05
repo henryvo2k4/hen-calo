@@ -17,4 +17,10 @@ interface AiProvider {
         apiKey: String,
         model: String,
     ): Result<String>
+
+    suspend fun generateStructuredJson(
+        prompt: String,
+        apiKey: String,
+        model: String,
+    ): Result<String>
 }

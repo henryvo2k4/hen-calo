@@ -1,5 +1,6 @@
 package com.hencalo.ui.dashboard
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,29 +11,31 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
+import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MonitorWeight
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Undo
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,11 +48,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.hencalo.core.ActivityType
 import com.hencalo.data.local.ActivityLogEntity
+import com.hencalo.data.local.MealEntryEntity
+import com.hencalo.data.local.MealPhotoStorage
 import com.hencalo.data.local.MealSlot
 import com.hencalo.data.local.MealWithItems
 import com.hencalo.data.repository.toBiometrics
@@ -63,6 +72,8 @@ import com.hencalo.ui.theme.NeuChip
 import com.hencalo.ui.theme.NeuColors
 import com.hencalo.ui.theme.NeuIconButton
 import com.hencalo.ui.theme.NeuMacroBar
+import com.hencalo.data.remote.FamilyMember
+import com.hencalo.ui.family.FamilyMemberSyncPicker
 import com.hencalo.ui.theme.NeuTextField
 import com.hencalo.ui.theme.neuInset
 import java.time.LocalDate
@@ -73,15 +84,21 @@ import java.util.Locale
 fun DashboardScreen(
     state: DashboardUiState,
     coachState: CoachSuggestionState,
+    familyOtherMembers: List<FamilyMember>,
+    hasStepSensor: Boolean,
+    hasActivityPermission: Boolean,
+    onRequestActivityPermission: () -> Unit,
+    onAddManualSteps: (Int) -> Unit,
     onPreviousDay: () -> Unit,
     onNextDay: () -> Unit,
     onResetToday: () -> Unit,
     onOpenScanner: () -> Unit,
     onOpenFoodSearch: () -> Unit,
+    onOpenSettings: () -> Unit,
     onAddWater: (Int) -> Unit,
     onUndoWater: () -> Unit,
     onLogWeight: (Double) -> Unit,
-    onLogQuickWorkout: (ActivityType, Int) -> Unit,
+    onLogQuickWorkout: (ActivityType, Int, List<String>) -> Unit,
     onDeleteMeal: (Long) -> Unit,
     onDeleteActivity: (Long) -> Unit,
     onRequestAiSuggestion: () -> Unit,
@@ -89,13 +106,14 @@ fun DashboardScreen(
     val profile = state.profile ?: return
     var showWeightDialog by remember { mutableStateOf(false) }
     var showWorkoutDialog by remember { mutableStateOf(false) }
+    var previewPhotoMeal by remember { mutableStateOf<MealEntryEntity?>(null) }
 
     val dateLabel = remember(state.selectedDate) {
         val today = LocalDate.now()
         when (state.selectedDate) {
             today -> "Hôm nay"
             today.minusDays(1) -> "Hôm qua"
-            else -> state.selectedDate.format(DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.getDefault()))
+            else -> state.selectedDate.format(DateTimeFormatter.ofPattern("dd/MM", Locale.getDefault()))
         }
     }
 
@@ -103,10 +121,10 @@ fun DashboardScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(NeuColors.Background),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 112.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Header + Date Switcher
+        // 1. Clean Top Header + Date Switcher
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -117,24 +135,26 @@ fun DashboardScreen(
                     Text(
                         text = "Chào ${profile.name}",
                         style = MaterialTheme.typography.headlineSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = profile.toBiometrics().goal.toDisplayLabel(),
                         style = MaterialTheme.typography.bodySmall.copy(
-                            color = NeuColors.EmeraldDark,
-                            fontWeight = FontWeight.SemiBold,
+                            color = NeuColors.TextSecondary,
+                            fontWeight = FontWeight.Medium,
                         ),
                     )
                 }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     NeuIconButton(
                         icon = Icons.Rounded.ChevronLeft,
                         contentDescription = "Ngày trước",
-                        size = 38.dp,
+                        size = 36.dp,
                         onClick = onPreviousDay,
                     )
                     Box(
@@ -155,68 +175,99 @@ fun DashboardScreen(
                     NeuIconButton(
                         icon = Icons.Rounded.ChevronRight,
                         contentDescription = "Ngày sau",
-                        size = 38.dp,
+                        size = 36.dp,
                         tint = if (state.selectedDate.isBefore(LocalDate.now())) NeuColors.TextPrimary else NeuColors.TextMuted,
                         onClick = onNextDay,
+                    )
+                    NeuIconButton(
+                        icon = Icons.Rounded.Settings,
+                        contentDescription = "Cài đặt",
+                        size = 36.dp,
+                        tint = NeuColors.TextSecondary,
+                        onClick = onOpenSettings,
                     )
                 }
             }
         }
 
-        // Hero Calorie Ring & Macro Progress Card
+        // 2. Hero Nutrition Overview Card (Calorie Ring + Clean Metrics + 3-Col Horizontal Macros)
         item {
-            NeuCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(20.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            NeuCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(18.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         NeuCalorieRing(
                             consumedKcal = state.consumedCalories,
                             targetKcal = profile.targetCalories,
                             burnedKcal = state.burnedCalories,
-                            ringSize = 168.dp,
+                            ringSize = 152.dp,
                         )
 
-                        Spacer(Modifier.width(16.dp))
+                        Spacer(Modifier.width(18.dp))
 
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            StatPill("Target", "${profile.targetCalories} kcal", NeuColors.TextPrimary)
-                            StatPill("Đã nạp", "${state.consumedCalories} kcal", NeuColors.EmeraldDark)
-                            StatPill("Burned", "+${state.burnedCalories} kcal", NeuColors.Warning)
+                            SummaryMetricRow(
+                                label = "Mục tiêu",
+                                value = "${profile.targetCalories} kcal",
+                                valueColor = NeuColors.TextPrimary,
+                            )
+                            HorizontalDivider(color = NeuColors.Divider, thickness = 1.dp)
+                            SummaryMetricRow(
+                                label = "Đã nạp",
+                                value = "${state.consumedCalories} kcal",
+                                valueColor = NeuColors.EmeraldDark,
+                            )
+                            HorizontalDivider(color = NeuColors.Divider, thickness = 1.dp)
+                            SummaryMetricRow(
+                                label = "Burned",
+                                value = "+${state.burnedCalories} kcal",
+                                valueColor = if (state.burnedCalories > 0) NeuColors.Warning else NeuColors.TextSecondary,
+                            )
                         }
                     }
 
-                    // 3 Macro Bars
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    HorizontalDivider(color = NeuColors.Divider, thickness = 1.dp)
+
+                    // 3-Column Macro Grid (Yazio / MacroFactor compact layout)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
                         NeuMacroBar(
                             label = "Protein",
                             currentGrams = state.consumedProtein,
                             targetGrams = profile.proteinGrams,
                             accentColor = NeuColors.Protein,
+                            compact = true,
+                            modifier = Modifier.weight(1f),
                         )
                         NeuMacroBar(
                             label = "Carbs",
                             currentGrams = state.consumedCarbs,
                             targetGrams = profile.carbsGrams,
                             accentColor = NeuColors.Carbs,
+                            compact = true,
+                            modifier = Modifier.weight(1f),
                         )
                         NeuMacroBar(
                             label = "Fat",
                             currentGrams = state.consumedFat,
                             targetGrams = profile.fatGrams,
                             accentColor = NeuColors.Fat,
+                            compact = true,
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
             }
         }
 
-        // Quick Action Buttons
+        // 3. Primary Quick Actions (Scan + Food Search)
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -227,7 +278,7 @@ fun DashboardScreen(
                     icon = Icons.Rounded.CameraAlt,
                     accent = true,
                     onClick = onOpenScanner,
-                    modifier = Modifier.weight(1.25f),
+                    modifier = Modifier.weight(1.2f),
                 )
                 NeuButton(
                     text = "Tìm món",
@@ -238,44 +289,40 @@ fun DashboardScreen(
             }
         }
 
-        // Water & Quick Log Row (Hydration + Weight + Workout)
+        // 4. Unified Daily Trackers Strip (Water + Weight + Workout — clean monochrome surface)
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                // Hydration Card
-                NeuCard(
-                    modifier = Modifier.weight(1.2f),
-                    contentPadding = PaddingValues(14.dp),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            NeuCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    // Water Row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.weight(1f),
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Rounded.WaterDrop,
-                                    contentDescription = null,
-                                    tint = NeuColors.Water,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text("Water", style = MaterialTheme.typography.titleSmall)
-                            }
-                            Text(
-                                text = "${state.waterMl}/${profile.waterMl}ml",
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    color = NeuColors.Water,
-                                ),
+                            Icon(
+                                imageVector = Icons.Rounded.WaterDrop,
+                                contentDescription = null,
+                                tint = NeuColors.Water,
+                                modifier = Modifier.size(18.dp),
                             )
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text("Nước uống", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    text = "${state.waterMl} / ${profile.waterMl} ml",
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = NeuColors.TextSecondary,
+                                        fontWeight = FontWeight.Medium,
+                                    ),
+                                )
+                            }
                         }
 
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -284,10 +331,9 @@ fun DashboardScreen(
                                 selected = false,
                                 accentColor = NeuColors.Water,
                                 onClick = { onAddWater(250) },
-                                modifier = Modifier.weight(1f),
                             )
                             NeuIconButton(
-                                icon = Icons.Rounded.Undo,
+                                icon = Icons.AutoMirrored.Rounded.Undo,
                                 contentDescription = "Hoàn tác nước",
                                 size = 34.dp,
                                 tint = NeuColors.TextSecondary,
@@ -295,68 +341,84 @@ fun DashboardScreen(
                             )
                         }
                     }
-                }
 
-                // Weight & Workout mini column
-                Column(
-                    modifier = Modifier.weight(0.95f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    NeuCard(
+                    HorizontalDivider(color = NeuColors.Divider, thickness = 1.dp)
+
+                    // Hardware Step Counter Row (Low-power Sensor.TYPE_STEP_COUNTER + Rust calories)
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 18.dp,
-                        contentPadding = PaddingValues(12.dp),
-                        onClick = { showWeightDialog = true },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f),
+                        ) {
                             Icon(
-                                imageVector = Icons.Rounded.MonitorWeight,
+                                imageVector = Icons.AutoMirrored.Rounded.DirectionsWalk,
                                 contentDescription = null,
-                                tint = NeuColors.Fat,
+                                tint = NeuColors.EmeraldDark,
                                 modifier = Modifier.size(18.dp),
                             )
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(10.dp))
                             Column {
-                                Text("Cân nặng", style = MaterialTheme.typography.bodySmall)
+                                Text("Bước chân hôm nay", style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    text = "${String.format("%.1f", profile.weightKg)} kg",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                )
-                            }
-                        }
-                    }
-
-                    NeuCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 18.dp,
-                        contentPadding = PaddingValues(12.dp),
-                        onClick = { showWorkoutDialog = true },
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.DirectionsRun,
-                                contentDescription = null,
-                                tint = NeuColors.Warning,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Column {
-                                Text("Workout", style = MaterialTheme.typography.bodySmall)
-                                Text(
-                                    text = "+ Log MET",
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        color = NeuColors.Warning,
-                                        fontWeight = FontWeight.Bold,
+                                    text = "${state.stepsToday} bước  •  ~${state.stepCaloriesToday} kcal",
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = NeuColors.TextSecondary,
+                                        fontWeight = FontWeight.Medium,
                                     ),
                                 )
                             }
                         }
+
+                        if (hasStepSensor && !hasActivityPermission) {
+                            NeuChip(
+                                label = "Bật đếm bước",
+                                selected = false,
+                                accentColor = NeuColors.EmeraldDark,
+                                onClick = onRequestActivityPermission,
+                            )
+                        } else {
+                            NeuChip(
+                                label = "+1000",
+                                selected = false,
+                                accentColor = NeuColors.EmeraldDark,
+                                onClick = { onAddManualSteps(1000) },
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = NeuColors.Divider, thickness = 1.dp)
+
+                    // Weight & Workout 2-Column Compact Row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        TrackerInlineTile(
+                            icon = Icons.Rounded.MonitorWeight,
+                            iconTint = NeuColors.TextSecondary,
+                            label = "Cân nặng",
+                            value = "${String.format(Locale.getDefault(), "%.1f", profile.weightKg)} kg",
+                            onClick = { showWeightDialog = true },
+                            modifier = Modifier.weight(1f),
+                        )
+                        TrackerInlineTile(
+                            icon = Icons.AutoMirrored.Rounded.DirectionsRun,
+                            iconTint = NeuColors.EmeraldDark,
+                            label = "Workout",
+                            value = if (state.burnedCalories > 0) "+${state.burnedCalories} kcal" else "+ Ghi vận động",
+                            onClick = { showWorkoutDialog = true },
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
             }
         }
 
-        // AI Macro Coach Quick Suggestion Card
+        // 5. Compact AI Nutrition Coach Card (Clean neutral surface, expands cleanly on result)
         item {
             NeuCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -370,13 +432,13 @@ fun DashboardScreen(
                                 imageVector = Icons.Rounded.AutoAwesome,
                                 contentDescription = null,
                                 tint = NeuColors.EmeraldDark,
-                                modifier = Modifier.size(19.dp),
+                                modifier = Modifier.size(18.dp),
                             )
                             Spacer(Modifier.width(8.dp))
                             Text("AI Nutrition Coach", style = MaterialTheme.typography.titleSmall)
                         }
                         NeuChip(
-                            label = if (coachState.isLoading) "Đang nghĩ..." else "Gợi ý bữa tiếp",
+                            label = if (coachState.isLoading) "Đang gợi ý..." else "Gợi ý bữa tiếp",
                             selected = coachState.isLoading,
                             onClick = { if (!coachState.isLoading) onRequestAiSuggestion() },
                         )
@@ -389,12 +451,12 @@ fun DashboardScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(16.dp),
                                     strokeWidth = 2.dp,
                                     color = NeuColors.Emerald,
                                 )
                                 Text(
-                                    "Gemini đang tính món ăn khớp với Macro còn thiếu...",
+                                    "Gemini đang tính món phù hợp với Macro còn thiếu...",
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
@@ -409,7 +471,7 @@ fun DashboardScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .neuInset(cornerRadius = 14.dp, depth = 2.dp)
+                                    .neuInset(cornerRadius = 12.dp, depth = 2.dp)
                                     .padding(12.dp),
                             ) {
                                 Text(
@@ -420,7 +482,7 @@ fun DashboardScreen(
                         }
                         else -> {
                             Text(
-                                text = "Bấm \"Gợi ý bữa tiếp\" để Gemini gợi ý món Việt khớp với ${state.remainingCalories.coerceAtLeast(0)} kcal & Protein còn thiếu hôm nay.",
+                                text = "Gợi ý nhanh món Việt khớp với ${state.remainingCalories.coerceAtLeast(0)} kcal còn lại hôm nay.",
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
@@ -429,50 +491,80 @@ fun DashboardScreen(
             }
         }
 
-        // Daily Meal Log Section Header
+        // 6. Daily Meals Diary (Astryx Rule: single clean card with hairline-separated rows)
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Nhật ký bữa ăn (Meals Log)", style = MaterialTheme.typography.titleMedium)
-                Text("${state.meals.size} bữa", style = MaterialTheme.typography.bodySmall)
-            }
-        }
-
-        if (state.meals.isEmpty()) {
-            item {
-                NeuCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(20.dp)) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text("Chưa có bữa ăn nào hôm nay", style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            "Chụp ảnh bữa ăn bằng AI Scanner hoặc tìm nhanh trong kho món Việt Offline nhé!",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
-            }
-        } else {
-            items(state.meals, key = { it.meal.id }) { mealWithItems ->
-                MealLogCard(
-                    mealWithItems = mealWithItems,
-                    onDelete = { onDeleteMeal(mealWithItems.meal.id) },
+                Text("Nhật ký bữa ăn", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = "${state.meals.size} bữa • ${state.consumedCalories} kcal",
+                    style = MaterialTheme.typography.bodySmall,
                 )
             }
         }
 
-        // Daily Logged Activities (if any)
+        item {
+            NeuCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+                if (state.meals.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text("Chưa ghi bữa ăn nào", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Chụp ảnh bằng AI Scan hoặc chọn nhanh món Việt trong Food DB.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        state.meals.forEachIndexed { index, mealWithItems ->
+                            MealDiaryRow(
+                                mealWithItems = mealWithItems,
+                                onDelete = { onDeleteMeal(mealWithItems.meal.id) },
+                                onClickPhoto = { previewPhotoMeal = mealWithItems.meal },
+                            )
+                            if (index < state.meals.lastIndex) {
+                                HorizontalDivider(color = NeuColors.Divider, thickness = 1.dp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 7. Daily Logged Activities (Single clean card with dividers when non-empty)
         if (state.activities.isNotEmpty()) {
             item {
-                Text("Vận động hôm nay (Workouts)", style = MaterialTheme.typography.titleMedium)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Vận động hôm nay", style = MaterialTheme.typography.titleMedium)
+                    Text("+${state.burnedCalories} kcal", style = MaterialTheme.typography.bodySmall)
+                }
             }
-            items(state.activities, key = { it.id }) { activity ->
-                ActivityLogCard(activity = activity, onDelete = { onDeleteActivity(activity.id) })
+            item {
+                NeuCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        state.activities.forEachIndexed { index, activity ->
+                            ActivityDiaryRow(
+                                activity = activity,
+                                onDelete = { onDeleteActivity(activity.id) },
+                            )
+                            if (index < state.activities.lastIndex) {
+                                HorizontalDivider(color = NeuColors.Divider, thickness = 1.dp)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -490,24 +582,38 @@ fun DashboardScreen(
 
     if (showWorkoutDialog) {
         QuickWorkoutDialog(
+            familyOtherMembers = familyOtherMembers,
             onDismiss = { showWorkoutDialog = false },
-            onConfirm = { type, minutes ->
-                onLogQuickWorkout(type, minutes)
+            onConfirm = { type, minutes, selectedUids ->
+                onLogQuickWorkout(type, minutes, selectedUids)
                 showWorkoutDialog = false
             },
+        )
+    }
+
+    previewPhotoMeal?.let { meal ->
+        MealPhotoPreviewDialog(
+            meal = meal,
+            onDismiss = { previewPhotoMeal = null },
         )
     }
 }
 
 @Composable
-private fun StatPill(label: String, value: String, valueColor: Color) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .neuInset(cornerRadius = 14.dp, depth = 2.dp, blurRadius = 5.dp)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+private fun SummaryMetricRow(
+    label: String,
+    value: String,
+    valueColor: Color,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = label, style = MaterialTheme.typography.bodySmall)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall.copy(color = NeuColors.TextSecondary),
+        )
         Text(
             text = value,
             style = MaterialTheme.typography.titleSmall.copy(
@@ -519,101 +625,163 @@ private fun StatPill(label: String, value: String, valueColor: Color) {
 }
 
 @Composable
-private fun MealLogCard(
+private fun TrackerInlineTile(
+    icon: ImageVector,
+    iconTint: Color,
+    label: String,
+    value: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .neuInset(cornerRadius = 14.dp, depth = 2.dp, blurRadius = 5.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Column {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    color = NeuColors.TextPrimary,
+                    fontWeight = FontWeight.Bold,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MealDiaryRow(
     mealWithItems: MealWithItems,
     onDelete: () -> Unit,
+    onClickPhoto: () -> Unit,
 ) {
     val meal = mealWithItems.meal
     val slotLabel = runCatching { MealSlot.valueOf(meal.mealSlot).label }.getOrDefault(meal.mealSlot)
+    val thumbBitmap = remember(meal.photoPath) {
+        MealPhotoStorage.decodeSampledBitmap(meal.photoPath, maxDimPx = 220)
+    }
 
-    NeuCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp, contentPadding = PaddingValues(16.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = slotLabel,
-                            style = MaterialTheme.typography.labelMedium.copy(color = NeuColors.EmeraldDark),
-                        )
-                        if (meal.source == "AI_SCAN") {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(NeuColors.EmeraldSoft)
-                                    .padding(horizontal = 7.dp, vertical = 2.dp),
-                            ) {
-                                Text(
-                                    text = "AI Scan",
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        color = NeuColors.EmeraldDark,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                )
-                            }
-                        }
-                    }
-                    Text(
-                        text = meal.title,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (thumbBitmap != null) {
+                Image(
+                    bitmap = thumbBitmap.asImageBitmap(),
+                    contentDescription = meal.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onClickPhoto),
+                )
+                Spacer(Modifier.width(10.dp))
+            }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     Text(
-                        text = "${meal.totalCalories} kcal",
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            color = NeuColors.TextPrimary,
-                            fontWeight = FontWeight.ExtraBold,
+                        text = slotLabel,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = NeuColors.EmeraldDark,
+                            fontWeight = FontWeight.SemiBold,
                         ),
                     )
-                    Spacer(Modifier.width(8.dp))
-                    NeuIconButton(
-                        icon = Icons.Rounded.DeleteOutline,
-                        contentDescription = "Xóa bữa ăn",
-                        size = 34.dp,
-                        tint = NeuColors.TextMuted,
-                        onClick = onDelete,
-                    )
+                    if (meal.source == "AI_SCAN") {
+                        Text(
+                            text = "• AI Scan",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = NeuColors.TextMuted,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                        )
+                    }
+                    if (!meal.sharedByName.isNullOrBlank()) {
+                        Text(
+                            text = "• Từ ${meal.sharedByName}",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = NeuColors.EmeraldDark,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                        )
+                    }
                 }
+                Text(
+                    text = meal.title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "P ${meal.proteinG.toInt()}g  •  C ${meal.carbsG.toInt()}g  •  F ${meal.fatG.toInt()}g",
+                    style = MaterialTheme.typography.bodySmall.copy(color = NeuColors.TextSecondary),
+                )
             }
 
-            // Macro summary line
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("P ${meal.proteinG.toInt()}g", style = MaterialTheme.typography.bodySmall.copy(color = NeuColors.Protein, fontWeight = FontWeight.SemiBold))
-                Text("C ${meal.carbsG.toInt()}g", style = MaterialTheme.typography.bodySmall.copy(color = NeuColors.Carbs, fontWeight = FontWeight.SemiBold))
-                Text("F ${meal.fatG.toInt()}g", style = MaterialTheme.typography.bodySmall.copy(color = NeuColors.Fat, fontWeight = FontWeight.SemiBold))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "${meal.totalCalories} kcal",
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        color = NeuColors.TextPrimary,
+                        fontWeight = FontWeight.ExtraBold,
+                    ),
+                )
+                Spacer(Modifier.width(8.dp))
+                NeuIconButton(
+                    icon = Icons.Rounded.DeleteOutline,
+                    contentDescription = "Xóa bữa ăn",
+                    size = 32.dp,
+                    tint = NeuColors.TextMuted,
+                    onClick = onDelete,
+                )
             }
+        }
 
-            if (mealWithItems.items.size > 1) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .neuInset(cornerRadius = 12.dp, depth = 2.dp)
-                        .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    mealWithItems.items.forEach { sub ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = "• ${sub.name} (${sub.grams}g)",
-                                style = MaterialTheme.typography.bodySmall.copy(color = NeuColors.TextPrimary),
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text = "${sub.calories} kcal",
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                            )
-                        }
+        if (mealWithItems.items.size > 1) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .neuInset(cornerRadius = 10.dp, depth = 2.dp)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                mealWithItems.items.forEach { sub ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "• ${sub.name} (${sub.grams}g)",
+                            style = MaterialTheme.typography.bodySmall.copy(color = NeuColors.TextPrimary),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = "${sub.calories} kcal",
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        )
                     }
                 }
             }
@@ -622,37 +790,95 @@ private fun MealLogCard(
 }
 
 @Composable
-private fun ActivityLogCard(activity: ActivityLogEntity, onDelete: () -> Unit) {
-    NeuCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                Icon(
-                    imageVector = Icons.Rounded.LocalFireDepartment,
-                    contentDescription = null,
-                    tint = NeuColors.Warning,
-                    modifier = Modifier.size(20.dp),
+private fun MealPhotoPreviewDialog(
+    meal: MealEntryEntity,
+    onDismiss: () -> Unit,
+) {
+    val fullBitmap = remember(meal.photoPath) {
+        MealPhotoStorage.decodeSampledBitmap(meal.photoPath, maxDimPx = 1024)
+    }
+    val slotLabel = runCatching { MealSlot.valueOf(meal.mealSlot).label }.getOrDefault(meal.mealSlot)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(22.dp),
+        containerColor = NeuColors.Surface,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(meal.title, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = "$slotLabel • ${meal.dateKey} • ${meal.totalCalories} kcal",
+                    style = MaterialTheme.typography.bodySmall.copy(color = NeuColors.EmeraldDark),
                 )
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text(activity.title, style = MaterialTheme.typography.titleSmall)
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (fullBitmap != null) {
+                    Image(
+                        bitmap = fullBitmap.asImageBitmap(),
+                        contentDescription = meal.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 180.dp, max = 300.dp)
+                            .clip(RoundedCornerShape(16.dp)),
+                    )
+                }
+                Text(
+                    text = "Protein ${meal.proteinG.toInt()}g  •  Carbs ${meal.carbsG.toInt()}g  •  Fat ${meal.fatG.toInt()}g",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        color = NeuColors.TextPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                )
+                if (!meal.coachNote.isNullOrBlank()) {
                     Text(
-                        "Đốt cháy ${activity.caloriesBurned} kcal (MET Rust Engine)",
-                        style = MaterialTheme.typography.bodySmall.copy(color = NeuColors.Warning),
+                        text = meal.coachNote,
+                        style = MaterialTheme.typography.bodySmall,
                     )
                 }
             }
-            NeuIconButton(
-                icon = Icons.Rounded.DeleteOutline,
-                contentDescription = "Xóa vận động",
-                size = 34.dp,
-                tint = NeuColors.TextMuted,
-                onClick = onDelete,
+        },
+        confirmButton = {
+            NeuButton(text = "Đóng", accent = true, onClick = onDismiss)
+        },
+    )
+}
+
+@Composable
+private fun ActivityDiaryRow(activity: ActivityLogEntity, onDelete: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+            Icon(
+                imageVector = Icons.Rounded.LocalFireDepartment,
+                contentDescription = null,
+                tint = NeuColors.Warning,
+                modifier = Modifier.size(18.dp),
             )
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(activity.title, style = MaterialTheme.typography.titleSmall)
+                val sharedSuffix = if (!activity.sharedByName.isNullOrBlank()) {
+                    " • Từ ${activity.sharedByName}"
+                } else ""
+                Text(
+                    "Đốt cháy ${activity.caloriesBurned} kcal$sharedSuffix",
+                    style = MaterialTheme.typography.bodySmall.copy(color = NeuColors.TextSecondary),
+                )
+            }
         }
+        NeuIconButton(
+            icon = Icons.Rounded.DeleteOutline,
+            contentDescription = "Xóa vận động",
+            size = 32.dp,
+            tint = NeuColors.TextMuted,
+            onClick = onDelete,
+        )
     }
 }
 
@@ -662,15 +888,16 @@ private fun WeightCheckInDialog(
     onDismiss: () -> Unit,
     onConfirm: (Double) -> Unit,
 ) {
-    var text by remember { mutableStateOf(String.format("%.1f", currentWeight)) }
+    var text by remember { mutableStateOf(String.format(Locale.US, "%.1f", currentWeight)) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = NeuColors.Background,
-        title = { Text("Cập nhật cân nặng (Check-in)", style = MaterialTheme.typography.titleMedium) },
+        shape = RoundedCornerShape(22.dp),
+        containerColor = NeuColors.Surface,
+        title = { Text("Cập nhật cân nặng", style = MaterialTheme.typography.titleMedium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Cân nặng mới sẽ được lưu vào lịch sử và Rust Core tự cập nhật lại Target Calories.",
+                    "Cân nặng mới sẽ được lưu vào lịch sử và tự động cập nhật lại Target Calories.",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 NeuTextField(
@@ -700,16 +927,19 @@ private fun WeightCheckInDialog(
 
 @Composable
 private fun QuickWorkoutDialog(
+    familyOtherMembers: List<FamilyMember>,
     onDismiss: () -> Unit,
-    onConfirm: (ActivityType, Int) -> Unit,
+    onConfirm: (ActivityType, Int, List<String>) -> Unit,
 ) {
     var selectedType by remember { mutableStateOf(ActivityType.RUNNING) }
     var durationText by remember { mutableStateOf("30") }
+    var selectedFamilyUids by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = NeuColors.Background,
-        title = { Text("Ghi nhận vận động (MET Calculator)", style = MaterialTheme.typography.titleMedium) },
+        shape = RoundedCornerShape(22.dp),
+        containerColor = NeuColors.Surface,
+        title = { Text("Ghi nhận vận động (MET)", style = MaterialTheme.typography.titleMedium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Chọn bộ môn:", style = MaterialTheme.typography.bodySmall)
@@ -730,7 +960,7 @@ private fun QuickWorkoutDialog(
                             NeuChip(
                                 label = t.toDisplayLabel().substringBefore(" ("),
                                 selected = selectedType == t,
-                                accentColor = NeuColors.Warning,
+                                accentColor = NeuColors.EmeraldDark,
                                 onClick = { selectedType = t },
                                 modifier = Modifier.weight(1f),
                             )
@@ -744,16 +974,33 @@ private fun QuickWorkoutDialog(
                     suffix = "phút",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
+                FamilyMemberSyncPicker(
+                    otherMembers = familyOtherMembers,
+                    selectedUids = selectedFamilyUids,
+                    title = "Tập cùng gia đình",
+                    compact = true,
+                    onToggleMember = { uid ->
+                        selectedFamilyUids = if (uid in selectedFamilyUids) {
+                            selectedFamilyUids - uid
+                        } else {
+                            selectedFamilyUids + uid
+                        }
+                    },
+                    onToggleAll = {
+                        val all = familyOtherMembers.map { it.uid }.toSet()
+                        selectedFamilyUids = if (selectedFamilyUids.containsAll(all)) emptySet() else all
+                    },
+                )
             }
         },
         confirmButton = {
             NeuButton(
-                text = "Tính & Lưu",
+                text = if (selectedFamilyUids.isNotEmpty()) "Lưu & Sync" else "Tính & Lưu",
                 icon = Icons.Rounded.Add,
                 accent = true,
                 onClick = {
                     val mins = durationText.toIntOrNull()?.coerceIn(1, 360) ?: 30
-                    onConfirm(selectedType, mins)
+                    onConfirm(selectedType, mins, selectedFamilyUids.toList())
                 },
             )
         },

@@ -13,11 +13,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
@@ -29,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -40,23 +44,27 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 
 @Composable
 fun NeuCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 24.dp,
-    elevation: Dp = 6.dp,
+    cornerRadius: Dp = 22.dp,
+    elevation: Dp = 5.dp,
+    containerColor: Color = NeuColors.Surface,
     contentPadding: PaddingValues = PaddingValues(18.dp),
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val baseMod = modifier
-        .neuRaised(cornerRadius = cornerRadius, elevation = elevation)
+        .neuRaised(
+            cornerRadius = cornerRadius,
+            elevation = elevation,
+            surfaceColor = containerColor,
+        )
         .clip(RoundedCornerShape(cornerRadius))
         .let { m ->
             if (onClick != null) m.clickable(onClick = onClick) else m
@@ -90,15 +98,15 @@ fun NeuButton(
 
     val shapeMod = if (isPressed || !enabled) {
         Modifier.neuInset(
-            cornerRadius = 18.dp,
+            cornerRadius = 16.dp,
             depth = 3.dp,
             surfaceColor = if (accent && enabled) NeuColors.EmeraldDark else surfaceColor,
         )
     } else {
         Modifier.neuRaised(
-            cornerRadius = 18.dp,
-            elevation = 5.dp,
-            blurRadius = 10.dp,
+            cornerRadius = 16.dp,
+            elevation = 4.dp,
+            blurRadius = 9.dp,
             surfaceColor = surfaceColor,
             lightShadowColor = if (accent) Color(0x886EE7B7) else NeuColors.ShadowLight,
             darkShadowColor = if (accent) Color(0x66047857) else NeuColors.ShadowDark,
@@ -107,15 +115,16 @@ fun NeuButton(
 
     Row(
         modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
             .then(shapeMod)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 enabled = enabled,
                 onClick = onClick,
             )
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -124,13 +133,15 @@ fun NeuButton(
                 imageVector = icon,
                 contentDescription = null,
                 tint = contentColor,
-                modifier = Modifier.size(19.dp),
+                modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(8.dp))
         }
         Text(
             text = text,
             color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
         )
     }
@@ -142,7 +153,7 @@ fun NeuIconButton(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 46.dp,
+    size: Dp = 44.dp,
     tint: Color = NeuColors.TextPrimary,
     accent: Boolean = false,
 ) {
@@ -159,8 +170,8 @@ fun NeuIconButton(
     } else {
         Modifier.neuRaised(
             cornerRadius = corner,
-            elevation = 5.dp,
-            blurRadius = 10.dp,
+            elevation = 4.dp,
+            blurRadius = 9.dp,
             surfaceColor = if (accent) NeuColors.Emerald else NeuColors.Surface,
             lightShadowColor = if (accent) Color(0x886EE7B7) else NeuColors.ShadowLight,
             darkShadowColor = if (accent) Color(0x66047857) else NeuColors.ShadowDark,
@@ -194,12 +205,12 @@ fun NeuChip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    accentColor: Color = NeuColors.Emerald,
+    accentColor: Color = NeuColors.EmeraldDark,
 ) {
     val shapeMod = if (selected) {
         Modifier.neuInset(cornerRadius = 14.dp, depth = 3.dp, blurRadius = 6.dp)
     } else {
-        Modifier.neuRaised(cornerRadius = 14.dp, elevation = 4.dp, blurRadius = 8.dp)
+        Modifier.neuRaised(cornerRadius = 14.dp, elevation = 3.dp, blurRadius = 7.dp)
     }
 
     Box(
@@ -207,11 +218,13 @@ fun NeuChip(
             .then(shapeMod)
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelMedium.copy(
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 color = if (selected) accentColor else NeuColors.TextSecondary,
@@ -235,8 +248,8 @@ fun NeuTextField(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .neuInset(cornerRadius = 16.dp, depth = 4.dp, blurRadius = 7.dp)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .neuInset(cornerRadius = 14.dp, depth = 3.dp, blurRadius = 6.dp)
+            .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leadingIcon != null) {
@@ -287,56 +300,75 @@ fun NeuMacroBar(
     targetGrams: Int,
     accentColor: Color,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val rawProgress = if (targetGrams > 0) (currentGrams / targetGrams).toFloat().coerceIn(0f, 1f) else 0f
     val animatedProgress by animateFloatAsState(
         targetValue = rawProgress,
-        animationSpec = tween(durationMillis = 550),
+        animationSpec = tween(durationMillis = 500),
         label = "macroProgress",
     )
 
     Column(modifier = modifier) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom,
-        ) {
+        if (compact) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium.copy(
+                    color = NeuColors.TextSecondary,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "${currentGrams.toInt()} / ${targetGrams}g",
+                style = MaterialTheme.typography.titleSmall.copy(
                     color = NeuColors.TextPrimary,
                     fontWeight = FontWeight.Bold,
                 ),
             )
-            Text(
-                text = "${currentGrams.toInt()} / ${targetGrams}g",
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    color = NeuColors.TextSecondary,
-                ),
-            )
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        color = NeuColors.TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                )
+                Text(
+                    text = "${currentGrams.toInt()} / ${targetGrams}g",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        color = NeuColors.TextSecondary,
+                    ),
+                )
+            }
         }
-        Spacer(Modifier.height(7.dp))
+        Spacer(Modifier.height(6.dp))
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(10.dp)
-                .neuInset(cornerRadius = 8.dp, depth = 2.dp, blurRadius = 4.dp),
+                .height(8.dp)
+                .neuInset(cornerRadius = 6.dp, depth = 2.dp, blurRadius = 3.dp),
         ) {
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(10.dp)
-                    .padding(1.5.dp),
+                    .height(8.dp)
+                    .padding(1.dp),
             ) {
                 val fillWidth = size.width * animatedProgress
                 if (fillWidth > 0f) {
                     drawRoundRect(
                         brush = Brush.horizontalGradient(
-                            colors = listOf(accentColor.copy(alpha = 0.78f), accentColor),
+                            colors = listOf(accentColor.copy(alpha = 0.80f), accentColor),
                         ),
                         size = Size(fillWidth.coerceAtLeast(size.height), size.height),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2, size.height / 2),
+                        cornerRadius = CornerRadius(size.height / 2, size.height / 2),
                     )
                 }
             }
@@ -354,7 +386,7 @@ fun NeuCalorieRing(
     targetKcal: Int,
     burnedKcal: Int,
     modifier: Modifier = Modifier,
-    ringSize: Dp = 196.dp,
+    ringSize: Dp = 158.dp,
 ) {
     val effectiveGoal = (targetKcal + burnedKcal).coerceAtLeast(1)
     val remaining = effectiveGoal - consumedKcal
@@ -362,7 +394,7 @@ fun NeuCalorieRing(
     val rawProgress = (consumedKcal.toFloat() / effectiveGoal.toFloat()).coerceIn(0f, 1f)
     val sweepAngle by animateFloatAsState(
         targetValue = rawProgress * 360f,
-        animationSpec = tween(durationMillis = 700),
+        animationSpec = tween(durationMillis = 650),
         label = "calorieSweep",
     )
 
@@ -375,17 +407,17 @@ fun NeuCalorieRing(
     Box(
         modifier = modifier
             .size(ringSize)
-            .neuRaised(cornerRadius = ringSize / 2, elevation = 8.dp, blurRadius = 16.dp),
+            .neuRaised(cornerRadius = ringSize / 2, elevation = 6.dp, blurRadius = 13.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(modifier = Modifier.size(ringSize - 26.dp)) {
-            val strokePx = 14.dp.toPx()
+        Canvas(modifier = Modifier.size(ringSize - 22.dp)) {
+            val strokePx = 12.dp.toPx()
             val inset = strokePx / 2f
             val arcSize = Size(size.width - strokePx, size.height - strokePx)
 
             // Recessed track groove
             drawArc(
-                color = NeuColors.ShadowDark.copy(alpha = 0.48f),
+                color = NeuColors.ShadowDark.copy(alpha = 0.45f),
                 startAngle = 0f,
                 sweepAngle = 360f,
                 useCenter = false,
@@ -410,20 +442,23 @@ fun NeuCalorieRing(
         // Inner sculpted floating disc
         Column(
             modifier = Modifier
-                .size(ringSize - 68.dp)
-                .neuRaised(cornerRadius = (ringSize - 68.dp) / 2, elevation = 4.dp, blurRadius = 8.dp),
+                .size(ringSize - 56.dp)
+                .neuRaised(cornerRadius = (ringSize - 56.dp) / 2, elevation = 3.dp, blurRadius = 7.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
             Text(
                 text = if (isOver) "Vượt mức" else "Còn lại",
-                style = MaterialTheme.typography.labelMedium.copy(
+                style = MaterialTheme.typography.bodySmall.copy(
                     color = if (isOver) NeuColors.Danger else NeuColors.TextMuted,
+                    fontWeight = FontWeight.Medium,
                 ),
             )
             Text(
                 text = "${kotlin.math.abs(remaining)}",
-                style = MaterialTheme.typography.displaySmall.copy(
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.ExtraBold,
                     color = if (isOver) NeuColors.Danger else NeuColors.TextPrimary,
                 ),
             )

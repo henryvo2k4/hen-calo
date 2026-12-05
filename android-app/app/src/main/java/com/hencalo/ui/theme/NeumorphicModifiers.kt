@@ -24,9 +24,9 @@ import androidx.compose.ui.unit.dp
  * top-left bright highlight and bottom-right cool slate shadow, plus a crisp rim border.
  */
 fun Modifier.neuRaised(
-    cornerRadius: Dp = 22.dp,
-    elevation: Dp = 6.dp,
-    blurRadius: Dp = 12.dp,
+    cornerRadius: Dp = 20.dp,
+    elevation: Dp = 5.dp,
+    blurRadius: Dp = 11.dp,
     surfaceColor: Color = NeuColors.Surface,
     lightShadowColor: Color = NeuColors.ShadowLight,
     darkShadowColor: Color = NeuColors.ShadowDark,
@@ -98,8 +98,8 @@ fun Modifier.neuRaised(
  */
 fun Modifier.neuInset(
     cornerRadius: Dp = 16.dp,
-    depth: Dp = 4.dp,
-    blurRadius: Dp = 8.dp,
+    depth: Dp = 3.dp,
+    blurRadius: Dp = 7.dp,
     surfaceColor: Color = NeuColors.SurfaceInset,
     darkShadowColor: Color = NeuColors.ShadowDarkStrong,
     lightShadowColor: Color = NeuColors.ShadowLight,

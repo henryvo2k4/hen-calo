@@ -22,18 +22,20 @@ Tài liệu này cung cấp đầy đủ ngữ cảnh, ý tưởng, kiến trúc
   - `Dashboard`, `AI Scan`, `Food DB`, `Settings`, `Workout`, `MET`, `HIIT`, `Target`, `Burned`
   - Độ tin cậy AI: `High`, `Medium`, `Low`.
 
-### B. Phong cách thiết kế UI: **Neumorphism (Soft UI)**
-- **Tuyệt đối giữ đồng bộ phong cách Neumorphism** cho mọi màn hình và component mới; không dùng `Card` phẳng Material mặc định lạc tông.
+### B. Phong cách thiết kế UI: **Neumorphism (Soft UI) + Bố cục tinh gọn chuẩn Astryx**
+- **Tuyệt đối giữ đồng bộ phong cách Neumorphism (Soft UI)** cho mọi màn hình và component mới; không dùng Material Card phẳng mặc định và **hạn chế tối đa màu mè** (chỉ giữ nền đơn sắc dịu `#E8EEF5` và 1 màu điểm nhấn chính Emerald).
+- **Quy tắc bố cục học hỏi từ Astryx Design System & các app dinh dưỡng chuẩn thị trường (Yazio / MacroFactor)**:
+  - **Frame-first & Dense rows vs Cards**: Dữ liệu dạng danh sách dày (nhật ký bữa ăn, danh sách món trong Food DB, bảng thông số) hiển thị dạng các hàng gọn gàng phân tách bởi đường kẻ mảnh (`NeuColors.Divider`) bên trong cùng một khối `NeuCard`, không bọc mỗi dòng một thẻ nổi riêng rẽ gây rối mắt.
+  - **Nhóm theo Section rõ ràng** ở màn hình Settings (tiêu đề nhỏ phía trên, nội dung nhóm trong khối sạch, ẩn bớt form nhập phụ vào mục mở rộng).
 - Bảng màu chuẩn trong `com.hencalo.ui.theme.Color.kt` (`NeuColors`):
-  - Nền & bề mặt thống nhất: `#E8EEF5` (`NeuColors.Background`, `NeuColors.Surface`)
-  - Bề mặt lõm (inset): `#E1E8F1` (`NeuColors.SurfaceInset`)
-  - Dual shadows: sáng `#FFFFFF` (`ShadowLight`), tối `#C1CDDC` (`ShadowDark`)
-  - Điểm nhấn chủ đạo: Emerald `#10B981` / `#059669`
-  - Màu Macro: Protein `#F43F5E`, Carbs `#F59E0B`, Fat `#6366F1`, Water `#0EA5E9`
-  - Chữ độ tương phản cao: `#1E293B` (`TextPrimary`), `#5A6B82` (`TextSecondary`).
+  - Nền chủ đạo: `#E8EEF5` (`Background`, `Surface`), bề mặt lõm `#E0E7F1` (`SurfaceInset`), đường phân cách mảnh `Divider` (`#3394A3B8`)
+  - Bóng sáng `#FFFFFF`, bóng tối `#C1CDDC` / `#B3C2D6`
+  - Điểm nhấn chủ đạo duy nhất: Emerald `#10B981` / `#059669`
+  - Chỉ báo Macro tiết chế (dùng trên thanh tiến độ mảnh): Protein `#E11D48`, Carbs `#D97706`, Fat `#4F46E5`, Water `#0284C7`
+  - Chữ độ tương phản cao: `#1E293B` (`TextPrimary`), `#52637A` (`TextSecondary`), `#7D8FA6` (`TextMuted`).
 - Luôn tái sử dụng các modifier & component có sẵn trong `com.hencalo.ui.theme`:
   - Modifiers: `Modifier.neuRaised(...)`, `Modifier.neuInset(...)`
-  - Components: `NeuCard`, `NeuButton`, `NeuIconButton`, `NeuChip`, `NeuTextField`, `NeuMacroBar`, `NeuCalorieRing`.
+  - Components: `NeuCard`, `NeuButton`, `NeuIconButton`, `NeuChip`, `NeuTextField`, `NeuMacroBar` (hỗ trợ `compact = true` cho lưới 3 cột), `NeuCalorieRing`.
 
 ---
 
@@ -79,20 +81,25 @@ Chịu trách nhiệm toàn bộ tính toán khoa học, xử lý ảnh, kiểm 
 
 ## 4. Hiện trạng & Lộ trình phát triển
 
-### Đã hoàn thành (Phase 1 & Phase 2 MVP)
-- Rust Core (`hen-calo-core`) hoàn chỉnh các module `nutrition`, `activity`, `ai_parser`, `food_db` (13/13 unit tests pass).
-- Biên dịch sẵn `.so` cho `arm64-v8a`, `armeabi-v7a`, `x86_64` và Kotlin bindings trong repo.
-- Hoàn thiện MVP Android Neumorphism: Onboarding, Dashboard, AI Food Scanner (CameraX + Gallery + Portion Slider), Offline Food DB, AI Quick Meal Suggestion, Quick MET Workout, Water & Weight Log, Settings.
-
-### Kế hoạch tiếp theo cần phát triển (Phase 3 & Phase 4)
-1. **Phase 3 — Chạy bộ GPS, Step Counter & AI Workout Coach**:
-   - **GPS Running Tracker chạy nền**: `RunTrackingService` (`ForegroundService` type `location`) dùng `FusedLocationProviderClient`, hiển thị bản đồ lộ trình miễn phí bằng **osmdroid (OpenStreetMap)** (không dùng Google Maps API trả phí). Khi kết thúc buổi chạy, đẩy toàn bộ tọa độ `GpsPoint` sang hàm Rust `analyze_run_track(...)` (đã có sẵn!) để lấy quãng đường, pace, elevation, splits từng km và calories đốt cháy chuẩn ACSM, rồi lưu vào Room và cộng vào Dashboard.
-   - **Hardware Step Counter**: Lắng nghe `Sensor.TYPE_STEP_COUNTER` (tiết kiệm pin, không bật GPS) -> gọi hàm Rust `estimate_step_calories(...)` để hiển thị số bước chân và calories đi bộ hàng ngày trên Dashboard.
-   - **AI Workout Coach**: Màn hình tạo lịch tập bằng Gemini AI dựa theo mục tiêu (`Cut`, `Lean Bulk`, `5K Running`), địa điểm (`Home No-Equipment` / `Gym`), thời gian (`15/30/45 phút`) và lưu ý chấn thương; kèm **Workout Timer** đếm hiệp/nghỉ và tự động log calo tiêu hao khi hoàn thành.
-2. **Phase 4 — Progress Analytics, Adaptive TDEE & AI Weekly Check-in**:
-   - Màn hình **Progress**: Biểu đồ xu hướng cân nặng & Calories 7/30 ngày theo phong cách Neumorphism.
-   - Kích hoạt **Adaptive TDEE**: gọi hàm Rust `calculate_adaptive_tdee_adjustment(...)` (đã có sẵn!) mỗi tuần để gợi ý điều chỉnh Target Calories thông minh.
-   - **AI Weekly Health Check-in & Context-Aware Chat**: Tổng kết dữ liệu 7 ngày để Gemini phân tích và cho phép hỏi đáp trực tiếp dựa trên hồ sơ + nhật ký hôm nay.
+### Đã hoàn thành (Phase 1, Phase 2, Phase 3 & Phase 4)
+- **Phase 1 & 2 (Core & MVP)**:
+  - Rust Core (`hen-calo-core`) hoàn chỉnh các module `nutrition`, `activity`, `ai_parser`, `food_db` (13/13 unit tests pass), biên dịch sẵn `.so` cho `arm64-v8a`, `armeabi-v7a`, `x86_64`.
+  - MVP Android Neumorphism + bố cục tinh gọn chuẩn Astryx: Onboarding, Dashboard, AI Food Scanner (CameraX + Gallery + Portion Slider), Offline Food DB, AI Quick Meal Suggestion, AI Personal Memory tự học thói quen, Firebase Cloud Sync, Quick MET Workout, Water & Weight Log, Settings.
+- **Phase 3 — Chạy bộ GPS, Step Counter & AI Workout Coach**:
+  - **GPS Running Tracker chạy nền**: `RunTrackingService` (`ForegroundService` type `location`) + `FusedLocationProviderClient` + bản đồ miễn phí **osmdroid (OpenStreetMap)** trong `WorkoutScreen`. Khi kết thúc, đẩy tọa độ `GpsPoint` sang hàm Rust `analyzeRunTrack(...)` lấy quãng đường, pace, elevation, splits từng km & calories chuẩn ACSM, lưu Room (`RunSessionEntity` + `ActivityLogEntity`) và cộng thẳng vào Dashboard & Cloud.
+  - **Hardware Step Counter**: `StepCounterManager` dùng cảm biến phần cứng `Sensor.TYPE_STEP_COUNTER` (tiết kiệm pin, không dùng GPS) -> gọi Rust `estimateStepCalories(...)` hiển thị bước chân & calories đi bộ ngay trên Dashboard.
+  - **AI Workout Coach + Interactive Timer**: Tạo lịch tập JSON có cấu trúc bằng Gemini (mục tiêu `Cut` / `Lean Bulk` / `5K Running` / `Body Recomp`, địa điểm `Home` / `Gym`, thời lượng `15/30/45 phút`, ghi chú chấn thương), checklist đếm set, đồng hồ đếm ngược thời gian nghỉ tích hợp, và tự động tính/log calories qua Rust `calculateActivityCalories(...)`.
+- **Phase 4 — Progress Analytics, Adaptive TDEE & AI Weekly Check-in**:
+  - Màn hình **Progress** (`ProgressScreen`): Biểu đồ xu hướng cân nặng (Line Chart) & Calories hàng ngày (Bar Chart) vẽ bằng Jetpack Compose `Canvas` phong cách Neumorphism + bảng chỉ số KPI.
+  - **Adaptive TDEE (Rust Engine)**: Tự động đối chiếu cân nặng & Calories thực tế qua hàm Rust `calculateAdaptiveTdeeAdjustment(...)`, gợi ý điều chỉnh `±100–150 kcal` kèm nút **"Áp dụng Target mới"** 1 chạm.
+  - **AI Weekly/Monthly Check-in & Context-Aware Chat**: Phân tích tổng kết kỳ bằng Gemini và khung hỏi đáp trực tiếp hiểu rõ hồ sơ, bữa ăn hôm nay, bước chân, vận động & `AI Personal Memory`.
+- **Phase 5 — Health Connect / Samsung Health Sync, Lưu Ảnh Bữa Ăn & Báo Cáo Tuần/Tháng**:
+  - **Health Connect & Samsung Health (2 chiều)**: Tích hợp `androidx.health.connect:connect-client:1.1.0` (`HealthConnectManager`, `HealthConnectRationaleActivity`, manifest permissions + Android 14+ `ViewPermissionUsageActivity` alias). Đọc bước chân, cân nặng, bài tập & Calories tiêu thụ từ Health Connect (tự đồng bộ Samsung Health, Google Fit, smartwatch), đồng thời ghi ngược bữa ăn (`NutritionRecord`), nước uống (`HydrationRecord`), cân nặng (`WeightRecord`) và tập luyện (`ExerciseSessionRecord` + `ActiveCaloriesBurnedRecord`) từ HenCalo lên Health Connect.
+  - **Lưu ảnh bữa ăn (Local + Firebase Storage)**: Room DB `v3 -> v4` (`MIGRATION_3_4`) thêm `photoPath` và `photoRemoteUrl` cho `MealEntryEntity`. `MealPhotoStorage` lưu ảnh JPEG đã nén bởi Rust vào `filesDir/meal_photos/`; `FirebaseSyncManager` tải lên/tải xuống/xóa trên Firebase Storage (`users/{uid}/meal_photos/{dateKey}_{createdAtMs}.jpg`, kèm `storage.rules`). Hiển thị thumbnail + lightbox phóng to ngay trong nhật ký bữa ăn trên `DashboardScreen` và bộ sưu tập ảnh bữa ăn trong `ProgressScreen`.
+  - **Báo cáo thống kê Tuần & Tháng (`PeriodReportCalculator`)**: Chọn kỳ `Báo cáo Tuần` (Thứ 2 – Chủ nhật) hoặc `Báo cáo Tháng`, điều hướng `<` / `>` giữa các kỳ, tính tỷ lệ đạt mục tiêu (Adherence %), so sánh với kỳ trước, thanh tỷ trọng năng lượng Macro (`Protein / Carbs / Fat`), Top món ăn thường dùng, bộ sưu tập ảnh bữa ăn theo kỳ, biểu đồ đồng bộ theo kỳ, AI nhận xét kỳ và nút chia sẻ báo cáo qua Android Share Sheet (`Intent.ACTION_SEND`).
+- **Phase 6 — Nhóm Gia Đình & Đồng Bộ Bữa Ăn / Hoạt Động (Family Sync)**:
+  - **Nhóm Gia Đình (`families` Firestore collection + `firestore.rules` + `storage.rules`)**: Tạo nhóm gia đình mới (sinh mã mời 6 ký tự dễ đọc) hoặc tham gia bằng mã mời ngay lúc **Onboarding / Tạo tài khoản** (`OnboardingScreen`) hoặc trong **Settings → Nhóm Gia Đình** (`SettingsScreen`), kèm sao chép/chia sẻ mã mời và danh sách thành viên.
+  - **Đồng bộ bữa ăn & vận động thời gian thực**: Chọn thành viên cùng ăn/cùng tập qua component `FamilyMemberSyncPicker` trong `AI Food Scanner`, `Food DB` (kể cả Tự nhập), `Quick Workout`, `AI Workout Coach` và `GPS Run`. Chỉ cần 1 người chụp bữa ăn, ảnh (qua Firebase Storage hoặc thumbnail nén nhúng an toàn) & Macro sẽ tự động đồng bộ về máy các thành viên được chọn qua Firestore Snapshot Listener; đối với hoạt động thể thao, máy mỗi thành viên tự tính lại Calories theo đúng cân nặng cá nhân bằng Rust Core. Room DB nâng `v4 -> v5` (`MIGRATION_4_5`) thêm `sharedByName` và bảng chống trùng lặp `applied_family_events`.
 
 ---
 

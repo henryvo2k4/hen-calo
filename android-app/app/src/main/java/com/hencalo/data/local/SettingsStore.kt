@@ -3,6 +3,7 @@ package com.hencalo.data.local
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -21,32 +22,70 @@ data class AiSettings(
 class SettingsStore(private val context: Context) {
     private val keyGeminiApi = stringPreferencesKey("gemini_api_key")
     private val keyGeminiModel = stringPreferencesKey("gemini_model")
+    private val keyFamilyId = stringPreferencesKey("family_id")
+    private val keyAutoSelectFamily = booleanPreferencesKey("auto_select_family_on_meal")
 
     val settingsFlow: Flow<AiSettings> = context.settingsDataStore.data.map { prefs ->
+        val builtInKey = BuildConfig.DEFAULT_GEMINI_API_KEY.trim()
         val storedKey = prefs[keyGeminiApi]?.trim().orEmpty()
-        val effectiveKey = storedKey.ifEmpty { BuildConfig.DEFAULT_GEMINI_API_KEY }
-        val model = prefs[keyGeminiModel]?.trim().orEmpty().ifEmpty { DEFAULT_GEMINI_MODEL }
+        val effectiveKey = builtInKey.ifEmpty { storedKey }
+        val storedModel = prefs[keyGeminiModel]?.trim().orEmpty()
+        val model = if (storedModel in AVAILABLE_MODELS) storedModel else DEFAULT_GEMINI_MODEL
         AiSettings(
             geminiApiKey = effectiveKey,
             geminiModel = model,
         )
     }
 
+    val familyIdFlow: Flow<String?> = context.settingsDataStore.data.map { prefs ->
+        prefs[keyFamilyId]?.trim()?.ifBlank { null }
+    }
+
+    val autoSelectFamilyOnMealFlow: Flow<Boolean> = context.settingsDataStore.data.map { prefs ->
+        prefs[keyAutoSelectFamily] ?: true
+    }
+
     suspend fun getSettingsOnce(): AiSettings = settingsFlow.first()
+
+    suspend fun getFamilyIdOnce(): String? = familyIdFlow.first()
+
+    suspend fun getAutoSelectFamilyOnMealOnce(): Boolean = autoSelectFamilyOnMealFlow.first()
 
     suspend fun saveGeminiSettings(apiKey: String, model: String) {
         context.settingsDataStore.edit { prefs ->
-            prefs[keyGeminiApi] = apiKey.trim()
-            prefs[keyGeminiModel] = model.trim().ifEmpty { DEFAULT_GEMINI_MODEL }
+            if (apiKey.isNotBlank()) {
+                prefs[keyGeminiApi] = apiKey.trim()
+            } else {
+                prefs.remove(keyGeminiApi)
+            }
+            prefs[keyGeminiModel] = model.trim().takeIf { it in AVAILABLE_MODELS } ?: DEFAULT_GEMINI_MODEL
+        }
+    }
+
+    suspend fun saveFamilyId(familyId: String?) {
+        context.settingsDataStore.edit { prefs ->
+            val clean = familyId?.trim()?.uppercase().orEmpty()
+            if (clean.isNotEmpty()) {
+                prefs[keyFamilyId] = clean
+            } else {
+                prefs.remove(keyFamilyId)
+            }
+        }
+    }
+
+    suspend fun saveAutoSelectFamilyOnMeal(enabled: Boolean) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[keyAutoSelectFamily] = enabled
         }
     }
 
     companion object {
-        const val DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+        const val DEFAULT_GEMINI_MODEL = "gemini-3.5-flash"
         val AVAILABLE_MODELS = listOf(
-            "gemini-2.5-flash",
-            "gemini-2.5-flash-lite",
-            "gemini-2.0-flash",
+            "gemini-3.5-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-3.8-flash",
+            "gemini-flash-latest",
         )
     }
 }
